@@ -125,150 +125,9 @@ function validateFuelReading({ plateNumber, fuelType, pumpDisplayAmount, liters,
   };
 }
 
-const FUEL_JSON_SCHEMA = {
-  type: 'object',
-  properties: {
-    plate_number: {
-      type: 'string',
-      description: 'Biển số xe Việt Nam đọc từ ảnh 1, định dạng chuẩn VD: 68A-349.45',
-    },
-    fuel_type: {
-      type: 'string',
-      description: 'Loại nhiên liệu ghi trên trụ bơm VD: DO 0,05S-II, DO 0,001S-V, RON 95-III, E5 RON 92-II',
-    },
-    pump_display_amount: {
-      type: 'number',
-      description: 'Số dòng Thành tiền (dòng trên cùng trên LED) đúng như hiển thị, VD: 1280.11 hoặc 1280110',
-    },
-    liters: {
-      type: 'number',
-      description: 'Số lít đã đổ (dòng giữa trên LED), VD: 56.592',
-    },
-    unit_price: {
-      type: 'integer',
-      description: 'Đơn giá VNĐ/lít (dòng dưới cùng trên LED), VD: 22620',
-    },
-    confidence_note: {
-      type: 'string',
-      description: 'Ghi chú ngắn bằng tiếng Việt nếu ảnh mờ/chói sáng; để rỗng nếu rõ nét',
-    },
-  },
-  required: ['plate_number', 'fuel_type', 'pump_display_amount', 'liters', 'unit_price', 'confidence_note'],
-};
+// Dữ liệu nhận diện được xử lý trực tiếp bằng Computer Vision + OCR tích hợp sẵn trên ứng dụng web
+// và kiểm toán toán học lại tại máy chủ trước khi ghi sổ cái quỹ cây xăng.
 
-async function callGeminiVision({ apiKey, plateBase64, pumpBase64 }) {
-  const prompt = [
-    'Bạn là chuyên gia kiểm toán nhiên liệu đội xe tại Việt Nam.',
-    'Ảnh 1 là ảnh xe tải/xe công ty có biển số xe Việt Nam.',
-    'Ảnh 2 là màn hình LED 7 đoạn của trụ bơm xăng/dầu tại Việt Nam (thường có 3 dòng: dòng trên là Thành tiền, dòng giữa là Số lít, dòng dưới là Đơn giá VNĐ/lít; nhãn bên dưới ghi loại dầu/xăng như DO 0,05S-II hoặc RON 95-III).',
-    'Hãy trích xuất chính xác biển số, loại nhiên liệu, số hiển thị thành tiền, số lít và đơn giá theo đúng JSON Schema.',
-  ].join('\n');
-
-  const stripDataUrl = (str) => {
-    const idx = str.indexOf('base64,');
-    return idx >= 0 ? str.slice(idx + 7) : str;
-  };
-
-  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify({
-      model: 'gemini-3.5-flash-lite',
-      store: false,
-      input: [
-        { type: 'text', text: prompt },
-        { type: 'image', data: stripDataUrl(plateBase64), mime_type: 'image/jpeg' },
-        { type: 'image', data: stripDataUrl(pumpBase64), mime_type: 'image/jpeg' },
-      ],
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: FUEL_JSON_SCHEMA,
-      },
-    }),
-  });
-
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Gemini Vision API trả lỗi (${response.status}): ${errText.slice(0, 220)}`);
-  }
-
-  const data = await response.json();
-  const rawText = data?.output_text;
-  if (!rawText) {
-    throw new Error('AI không trả về dữ liệu JSON hợp lệ.');
-  }
-  return JSON.parse(rawText);
-}
-
-function validateSelfHostedUrl(rawUrl) {
-  let parsed;
-  try {
-    parsed = new URL(String(rawUrl || '').trim());
-  } catch {
-    throw new Error('Địa chỉ Server CV-AI không hợp lệ (VD: https://ten-tunnel.trycloudflare.com).');
-  }
-  const host = parsed.hostname.toLowerCase();
-  const isCloudRun = Boolean(process.env.K_SERVICE);
-
-  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && !isCloudRun)) {
-    throw new Error('Trên môi trường mạng, Server CV-AI phải dùng đường dẫn HTTPS (ví dụ tạo miễn phí bằng Cloudflare Tunnel).');
-  }
-
-  // Chặn truy cập IP nội bộ / metadata máy chủ đám mây
-  const blockedHosts = ['metadata.google.internal', 'metadata', '169.254.169.254', '0.0.0.0'];
-  const isPrivateIpv4 =
-    /^10\./.test(host) ||
-    /^127\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
-
-  if (blockedHosts.includes(host) || (isCloudRun && (host === 'localhost' || host === '::1' || isPrivateIpv4))) {
-    throw new Error('Không thể gọi địa chỉ nội bộ/localhost từ đám mây. Hãy mở đường hầm HTTPS bằng `cloudflared tunnel --url http://127.0.0.1:8000` rồi dán link https://... vào đây.');
-  }
-
-  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
-}
-
-async function callSelfHostedCvEngine({ cvUrl, plateBase64, pumpBase64 }) {
-  const cleanBase = validateSelfHostedUrl(cvUrl);
-  const endpoint = cleanBase.endsWith('/analyze') ? cleanBase : `${cleanBase}/analyze`;
-
-  let response;
-  try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        platePhotoDataUrl: plateBase64,
-        pumpPhotoDataUrl: pumpBase64,
-        useLocalVlm: true,
-      }),
-      signal: AbortSignal.timeout(60000),
-    });
-  } catch (err) {
-    throw new Error(
-      `Không kết nối được tới Server CV-AI (${endpoint}). Hãy kiểm tra máy chạy cv-engine và Cloudflare Tunnel đang mở. (${err?.message || err})`
-    );
-  }
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data?.detail || data?.error || `Server CV-AI trả lỗi (${response.status}).`);
-  }
-  return {
-    plate_number: data.plate_number,
-    fuel_type: data.fuel_type || 'DO 0,05S-II',
-    pump_display_amount: Number(data.pump_display_amount || 0),
-    liters: Number(data.liters || 0),
-    unit_price: Number(data.unit_price || 0),
-    confidence_note: data.confidence_note || (data.engine ? `Engine: ${data.engine}` : ''),
-  };
-}
 
 // 1. Khởi tạo nhanh dữ liệu mẫu cho người dùng mới
 app.post('/api/seed-demo', requireAuth, async (req, res) => {
@@ -472,7 +331,7 @@ app.post('/api/stations/:id/topup', requireAuth, async (req, res) => {
   }
 });
 
-// 4. Quét ảnh AI Vision + Kiểm tra toán học + Lưu ảnh Timemark + Trừ tiền quỹ cây xăng
+// 4. Lưu kết quả nhận diện CV-AI tích hợp + Kiểm tra toán học + Lưu ảnh Timemark + Trừ tiền quỹ cây xăng
 app.post('/api/scan-fuel', requireAuth, async (req, res) => {
   try {
     const uid = req.user.uid;
@@ -484,8 +343,8 @@ app.post('/api/scan-fuel', requireAuth, async (req, res) => {
       timemarkText,
       gpsLat,
       gpsLng,
-      mode, // 'self_hosted_cv' | 'ai_gemini' | 'demo_sample' | 'manual_verified'
-      cvEngineUrl,
+      mode, // 'builtin_cv_ocr' | 'demo_sample' | 'manual_verified'
+      extractedData,
       manualData,
     } = req.body || {};
 
@@ -499,55 +358,29 @@ app.post('/api/scan-fuel', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Ảnh vượt quá kích thước nén cho phép. Vui lòng chụp lại.' });
     }
 
-    const headerApiKey = sanitizeString(req.headers['x-gemini-api-key'], 200);
-    const geminiApiKey = headerApiKey || process.env.GEMINI_API_KEY || '';
-    const resolvedCvUrl = sanitizeString(cvEngineUrl || req.headers['x-cv-engine-url'] || process.env.CV_ENGINE_URL || '', 300);
+    const allowedModes = new Set(['builtin_cv_ocr', 'demo_sample', 'manual_verified']);
+    const resolvedMode = allowedModes.has(String(mode || '')) ? String(mode) : 'builtin_cv_ocr';
+    const payload = extractedData || manualData || {};
 
     let rawExtracted;
-    let resolvedMode = mode || 'manual_verified';
-
-    if (resolvedMode === 'self_hosted_cv') {
-      if (!resolvedCvUrl) {
-        return res.status(400).json({
-          error:
-            'Chưa nhập địa chỉ Server CV-AI tự build. Hãy chạy `cv-engine` trên máy bạn, mở đường hầm HTTPS bằng `cloudflared tunnel --url http://127.0.0.1:8000` rồi dán link vào ô Địa chỉ Server CV-AI.',
-        });
-      }
-      rawExtracted = await callSelfHostedCvEngine({
-        cvUrl: resolvedCvUrl,
-        plateBase64: platePhotoDataUrl,
-        pumpBase64: pumpPhotoDataUrl,
-      });
-    } else if (resolvedMode === 'ai_gemini') {
-      if (!geminiApiKey) {
-        return res.status(400).json({
-          error:
-            'Chưa nhập Gemini API Key. Nếu bạn không muốn dùng API Key ngoài, hãy chọn chế độ "Server CV-AI Tự Build (0 API Key)" hoặc "Quét Thử Mẫu".',
-        });
-      }
-      rawExtracted = await callGeminiVision({
-        apiKey: geminiApiKey,
-        plateBase64: platePhotoDataUrl,
-        pumpBase64: pumpPhotoDataUrl,
-      });
-    } else if (resolvedMode === 'demo_sample') {
-      // Dữ liệu khớp chính xác bức ảnh thực tế xe 68A-349.45 & đồng hồ Petrolimex DO 0,05S-II
+    if (resolvedMode === 'demo_sample' && !payload.plateNumber) {
+      // Dữ liệu khớp chính xác bộ ảnh mẫu Petrolimex xe 68A-349.45
       rawExtracted = {
         plate_number: '68A-349.45',
         fuel_type: 'DO 0,05S-II',
         pump_display_amount: 1280.11,
         liters: 56.592,
         unit_price: 22620,
-        confidence_note: 'Dữ liệu trích xuất mô phỏng mẫu trụ bơm Petrolimex (1280.11 / 56.592L / 22.620₫)',
+        confidence_note: 'Mẫu trụ bơm Petrolimex (1280.11 / 56.592L / 22.620₫)',
       };
     } else {
       rawExtracted = {
-        plate_number: manualData?.plateNumber,
-        fuel_type: manualData?.fuelType || 'DO 0,05S-II',
-        pump_display_amount: Number(manualData?.pumpDisplayAmount || 0),
-        liters: Number(manualData?.liters || 0),
-        unit_price: Number(manualData?.unitPrice || 0),
-        confidence_note: '',
+        plate_number: payload.plateNumber,
+        fuel_type: payload.fuelType || 'DO 0,05S-II',
+        pump_display_amount: Number(payload.pumpDisplayAmount || 0),
+        liters: Number(payload.liters || 0),
+        unit_price: Number(payload.unitPrice || 0),
+        confidence_note: sanitizeString(payload.confidenceNote || '', 200),
       };
     }
 

@@ -27,8 +27,11 @@ export default function DriverCameraScreen() {
   const [stationId, setStationId] = useState('');
   const [stationName, setStationName] = useState('Petrolimex CH 01 - Quốc Lộ 1A');
   const [driverName, setDriverName] = useState('Tài xế đội xe');
-  const [cvEngineUrl, setCvEngineUrl] = useState('');
-  const [geminiKey, setGeminiKey] = useState('');
+  const [plateNumber, setPlateNumber] = useState('68A-349.45');
+  const [fuelType, setFuelType] = useState('DO 0,05S-II');
+  const [liters, setLiters] = useState('56.592');
+  const [unitPrice, setUnitPrice] = useState('22620');
+  const [pumpDisplayAmount, setPumpDisplayAmount] = useState('1280.11');
   const [idTokenInput, setIdTokenInput] = useState('');
 
   const [rawCaptureUri, setRawCaptureUri] = useState('');
@@ -91,7 +94,6 @@ export default function DriverCameraScreen() {
     }
   }
 
-  // Khi rawCaptureUri hiển thị vào TimemarkStamp ẩn, tự động chụp dính Timemark + nén Base64
   useEffect(() => {
     if (!rawCaptureUri || !pendingStampType) return;
     const timer = setTimeout(async () => {
@@ -137,17 +139,12 @@ export default function DriverCameraScreen() {
     setSubmitting(true);
     setResultSummary('');
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      };
-      if (geminiKey.trim()) {
-        headers['x-gemini-api-key'] = geminiKey.trim();
-      }
-
       const res = await fetch(`${API_BASE_URL}/api/scan-fuel`, {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           stationId: stationId.trim(),
           driverName: driverName.trim(),
@@ -156,12 +153,15 @@ export default function DriverCameraScreen() {
           timemarkText: `${timestampText} • ${stationName} • GPS: ${gpsText}`,
           gpsLat: coords.lat,
           gpsLng: coords.lng,
-          cvEngineUrl: cvEngineUrl.trim() || undefined,
-          mode: cvEngineUrl.trim()
-            ? 'self_hosted_cv'
-            : geminiKey.trim()
-              ? 'ai_gemini'
-              : 'demo_sample',
+          mode: 'manual_verified',
+          extractedData: {
+            plateNumber: plateNumber.trim().toUpperCase(),
+            fuelType: fuelType.trim() || 'DO 0,05S-II',
+            liters: Number(liters),
+            unitPrice: Math.round(Number(unitPrice)),
+            pumpDisplayAmount: Number(pumpDisplayAmount),
+            confidenceNote: 'Gửi từ app camera Android kèm 2 ảnh Timemark',
+          },
         }),
       });
       const data = await res.json();
@@ -180,7 +180,6 @@ export default function DriverCameraScreen() {
   if (step !== 'idle') {
     return (
       <View style={styles.cameraContainer}>
-        {/* Lưu ý Expo SDK: CameraView KHÔNG bọc thẻ con bên trong; đặt overlay nằm song song */}
         <CameraView
           ref={cameraRef}
           style={StyleSheet.absoluteFill}
@@ -211,7 +210,7 @@ export default function DriverCameraScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.heading}>Chụp Đổ Dầu &amp; Gửi Kế Toán</Text>
-      <Text style={styles.sub}>Chụp trực tiếp 2 ảnh, tự động đóng dấu ngày giờ + GPS chống gian lận.</Text>
+      <Text style={styles.sub}>Chụp trực tiếp 2 ảnh, tự động đóng dấu ngày giờ + GPS chống gian lận (không cần API Key).</Text>
 
       <View style={styles.card}>
         <Text style={styles.label}>Mã cây xăng (Station ID từ Web Dashboard)</Text>
@@ -225,23 +224,34 @@ export default function DriverCameraScreen() {
         <TextInput style={styles.input} value={stationName} onChangeText={setStationName} />
         <Text style={styles.label}>Tên tài xế</Text>
         <TextInput style={styles.input} value={driverName} onChangeText={setDriverName} />
-        <Text style={styles.label}>Địa chỉ Server CV-AI Tự Build (0 API Key, VD: https://xxx.trycloudflare.com)</Text>
-        <TextInput
-          style={styles.input}
-          value={cvEngineUrl}
-          onChangeText={setCvEngineUrl}
-          autoCapitalize="none"
-          placeholder="https://..."
-        />
-        <Text style={styles.label}>Hoặc Gemini API Key (chỉ cần nếu không dùng Server CV-AI tự build)</Text>
-        <TextInput
-          style={styles.input}
-          value={geminiKey}
-          onChangeText={setGeminiKey}
-          secureTextEntry
-          placeholder="AIza..."
-        />
-        <Text style={styles.label}>Firebase ID Token (nếu test nhanh chưa cấu hình Google Sign-In Native)</Text>
+
+        <View style={styles.rowInputs}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Biển số xe</Text>
+            <TextInput style={styles.input} value={plateNumber} onChangeText={setPlateNumber} autoCapitalize="characters" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Loại dầu/xăng</Text>
+            <TextInput style={styles.input} value={fuelType} onChangeText={setFuelType} />
+          </View>
+        </View>
+
+        <View style={styles.rowInputs}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Số lít</Text>
+            <TextInput style={styles.input} value={liters} onChangeText={setLiters} keyboardType="decimal-pad" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Đơn giá (₫/L)</Text>
+            <TextInput style={styles.input} value={unitPrice} onChangeText={setUnitPrice} keyboardType="numeric" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Số LED</Text>
+            <TextInput style={styles.input} value={pumpDisplayAmount} onChangeText={setPumpDisplayAmount} keyboardType="decimal-pad" />
+          </View>
+        </View>
+
+        <Text style={styles.label}>Mã xác thực đăng nhập (nếu test nhanh chưa cấu hình Google Sign-In Native)</Text>
         <TextInput
           style={styles.input}
           value={idTokenInput}
@@ -289,7 +299,7 @@ export default function DriverCameraScreen() {
         {submitting ? (
           <ActivityIndicator color="#ffffff" />
         ) : (
-          <Text style={styles.submitText}>Gửi AI Nhận Diện &amp; Trừ Quỹ</Text>
+          <Text style={styles.submitText}>Gửi Chứng Từ &amp; Trừ Quỹ</Text>
         )}
       </TouchableOpacity>
 
@@ -299,7 +309,6 @@ export default function DriverCameraScreen() {
         </View>
       ) : null}
 
-      {/* Khung render ẩn để đóng dấu Timemark dính lên ảnh */}
       {rawCaptureUri && pendingStampType ? (
         <View style={styles.hiddenStamp}>
           <TimemarkStamp
@@ -323,6 +332,7 @@ const styles = StyleSheet.create({
   heading: { fontSize: 20, fontWeight: '800', color: '#0f172a' },
   sub: { fontSize: 13, color: '#64748b' },
   card: { backgroundColor: '#ffffff', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#e2e8f0', gap: 8 },
+  rowInputs: { flexDirection: 'row', gap: 8 },
   label: { fontSize: 12, fontWeight: '700', color: '#475569' },
   input: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14, backgroundColor: '#ffffff' },
   photoGrid: { flexDirection: 'row', gap: 10 },

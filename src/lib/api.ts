@@ -5,7 +5,6 @@ export async function apiFetch<T>(
   options: {
     method?: string;
     body?: unknown;
-    geminiApiKey?: string;
   } = {}
 ): Promise<T> {
   const user = auth.currentUser;
@@ -18,9 +17,6 @@ export async function apiFetch<T>(
     'Content-Type': 'application/json',
     Authorization: `Bearer ${idToken}`,
   };
-  if (options.geminiApiKey && options.geminiApiKey.trim()) {
-    headers['x-gemini-api-key'] = options.geminiApiKey.trim();
-  }
 
   const res = await fetch(path, {
     method: options.method || 'GET',

@@ -302,6 +302,8 @@ export default function App() {
         {tab === 'scanner' && (
           <ScannerPanel
             stations={stations}
+            vehicles={vehicles}
+            logs={logs}
             userName={user?.displayName || ''}
             ensureSignedIn={ensureSignedIn}
             onScanSuccess={(log) => showToast(`Đã ghi nhận xe ${log.plateDetected} và trừ quỹ cây xăng!`)}
