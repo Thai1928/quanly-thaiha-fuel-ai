@@ -1,0 +1,362 @@
+{
+  "entities": {
+    "Station": {
+      "title": "Fuel Station",
+      "description": "Gas/diesel station with prepaid fund balance and low-balance alert threshold.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Station display name.",
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "description": "Station address or location note.",
+          "maxLength": 240
+        },
+        "currentBalance": {
+          "type": "integer",
+          "description": "Current prepaid balance in VND."
+        },
+        "lowBalanceAlert": {
+          "type": "integer",
+          "description": "Warning threshold in VND."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the station is active."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 update timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "currentBalance",
+        "lowBalanceAlert",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Vehicle": {
+      "title": "Company Vehicle",
+      "description": "Registered fleet vehicle used to cross-check AI-detected license plates.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "maxLength": 128
+        },
+        "plateNumber": {
+          "type": "string",
+          "description": "Formatted Vietnamese license plate, e.g. 68A-349.45.",
+          "maxLength": 24,
+          "pattern": "^[A-Za-z0-9 .-]{4,24}$"
+        },
+        "normalizedPlate": {
+          "type": "string",
+          "description": "Uppercase alphanumeric plate for matching, e.g. 68A34945.",
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9]{4,24}$"
+        },
+        "vehicleName": {
+          "type": "string",
+          "description": "Vehicle model or description.",
+          "maxLength": 100
+        },
+        "defaultFuelType": {
+          "type": "string",
+          "description": "Expected fuel type such as DO 0,05S-II or RON 95-III.",
+          "maxLength": 50
+        },
+        "driverName": {
+          "type": "string",
+          "description": "Assigned driver name.",
+          "maxLength": 80
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the vehicle is active."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "plateNumber",
+        "normalizedPlate",
+        "vehicleName",
+        "defaultFuelType",
+        "isActive",
+        "createdAt"
+      ]
+    },
+    "FuelLog": {
+      "title": "Fuel Transaction Log",
+      "description": "Single refueling event extracted by AI Vision and validated mathematically.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "maxLength": 128
+        },
+        "stationId": {
+          "type": "string",
+          "description": "Document ID of the fuel station.",
+          "maxLength": 128
+        },
+        "stationName": {
+          "type": "string",
+          "description": "Denormalized station name.",
+          "maxLength": 120
+        },
+        "vehicleId": {
+          "type": "string",
+          "description": "Matched vehicle document ID if found, else empty string.",
+          "maxLength": 128
+        },
+        "plateDetected": {
+          "type": "string",
+          "description": "License plate detected from photo 1.",
+          "maxLength": 24
+        },
+        "driverName": {
+          "type": "string",
+          "description": "Driver name recorded at capture time.",
+          "maxLength": 80
+        },
+        "fuelType": {
+          "type": "string",
+          "description": "Fuel grade such as DO 0,05S-II or RON 95-III.",
+          "maxLength": 50
+        },
+        "liters": {
+          "type": "number",
+          "description": "Fuel quantity in liters."
+        },
+        "unitPrice": {
+          "type": "integer",
+          "description": "Unit price in VND per liter."
+        },
+        "totalAmount": {
+          "type": "integer",
+          "description": "Validated total cost in VND."
+        },
+        "pumpRawAmount": {
+          "type": "number",
+          "description": "Raw amount shown on dispenser LED display."
+        },
+        "expectedAmount": {
+          "type": "integer",
+          "description": "Calculated liters * unitPrice rounded to VND."
+        },
+        "status": {
+          "type": "string",
+          "description": "Validation/review status: verified, needs_review, approved, rejected.",
+          "maxLength": 24
+        },
+        "validationNote": {
+          "type": "string",
+          "description": "Automated validation or accountant adjustment note.",
+          "maxLength": 500
+        },
+        "sourceMode": {
+          "type": "string",
+          "description": "ai_gemini, demo_sample, or manual_verified.",
+          "maxLength": 32
+        },
+        "timemarkText": {
+          "type": "string",
+          "description": "Stamped date/time/GPS caption burned onto the photos.",
+          "maxLength": 240
+        },
+        "gpsLat": {
+          "type": "number",
+          "description": "Capture latitude."
+        },
+        "gpsLng": {
+          "type": "number",
+          "description": "Capture longitude."
+        },
+        "photoDocId": {
+          "type": "string",
+          "description": "Document ID in fuel_photos holding the Timemark images.",
+          "maxLength": 128
+        },
+        "capturedAt": {
+          "type": "string",
+          "description": "ISO 8601 capture timestamp.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 update timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "stationId",
+        "stationName",
+        "plateDetected",
+        "fuelType",
+        "liters",
+        "unitPrice",
+        "totalAmount",
+        "status",
+        "capturedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FuelPhoto": {
+      "title": "Timemark Fuel Photos",
+      "description": "Compressed Timemark-stamped plate and fuel dispenser images.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "maxLength": 128
+        },
+        "fuelLogId": {
+          "type": "string",
+          "description": "Parent fuel_logs document ID.",
+          "maxLength": 128
+        },
+        "platePhotoDataUrl": {
+          "type": "string",
+          "description": "Base64 JPEG data URL of Timemark-stamped plate photo."
+        },
+        "pumpPhotoDataUrl": {
+          "type": "string",
+          "description": "Base64 JPEG data URL of Timemark-stamped fuel dispenser photo."
+        },
+        "timemarkText": {
+          "type": "string",
+          "description": "Timemark metadata string.",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "fuelLogId",
+        "platePhotoDataUrl",
+        "pumpPhotoDataUrl",
+        "createdAt"
+      ]
+    },
+    "StationLedger": {
+      "title": "Station Balance Ledger Entry",
+      "description": "Immutable audit ledger of station top-ups, fuel deductions, and adjustments.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "maxLength": 128
+        },
+        "stationId": {
+          "type": "string",
+          "description": "Station document ID.",
+          "maxLength": 128
+        },
+        "stationName": {
+          "type": "string",
+          "description": "Denormalized station name.",
+          "maxLength": 120
+        },
+        "entryType": {
+          "type": "string",
+          "description": "TOPUP, FUEL_DEDUCT, or ADJUSTMENT.",
+          "maxLength": 24
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Signed delta in VND (positive for top-up, negative for deduction)."
+        },
+        "balanceAfter": {
+          "type": "integer",
+          "description": "Station balance in VND immediately after this entry."
+        },
+        "fuelLogId": {
+          "type": "string",
+          "description": "Related fuel_logs document ID if applicable.",
+          "maxLength": 128
+        },
+        "note": {
+          "type": "string",
+          "description": "Human-readable ledger memo.",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "stationId",
+        "stationName",
+        "entryType",
+        "amount",
+        "balanceAfter",
+        "note",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/stations/{stationId}": {
+      "schema": "Station",
+      "description": "Fuel stations and live prepaid fund balances (server-written)."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": "Vehicle",
+      "description": "Registered company fleet vehicles for plate cross-checking."
+    },
+    "/fuel_logs/{logId}": {
+      "schema": "FuelLog",
+      "description": "AI-extracted and mathematically validated fuel logs (server-written)."
+    },
+    "/fuel_photos/{photoId}": {
+      "schema": "FuelPhoto",
+      "description": "Timemark-stamped photo evidence linked to fuel logs (server-written)."
+    },
+    "/station_ledger/{entryId}": {
+      "schema": "StationLedger",
+      "description": "Immutable top-up and deduction ledger per fuel station (server-written)."
+    }
+  }
+}

@@ -1,0 +1,17 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+pillow>=11.0.0
+numpy>=1.26.0
+opencv-python-headless>=4.10.0
+httpx>=0.28.0
+
+# --- HỘP 1: YOLO phát hiện vật thể (Biển số + Màn hình trụ bơm) ---
+ultralytics>=8.3.0
+
+# --- HỘP 2: OCR tự chạy local (0 cần API key) ---
+# Nhẹ, chạy ONNX trên CPU cho biển số:
+fast-alpr>=0.3.0
+# Hoặc cài thêm PaddleOCR để đọc nhãn nhiên liệu (DO 0,05S-II, RON 95-III):
+# paddlepaddle>=3.0.0
+# paddleocr>=3.0.0

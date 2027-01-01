@@ -1,0 +1,126 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection stations/{stationId}: ownerId (string <= 128, immutable), name (string <= 120), address (string <= 240), currentBalance (int), lowBalanceAlert (int), isActive (bool), createdAt (string <= 40), updatedAt (string <= 40)
+// - Collection vehicles/{vehicleId}: ownerId (string <= 128, immutable), plateNumber (string 4..24), normalizedPlate (string 4..24, [A-Z0-9]), vehicleName (string 1..100), defaultFuelType (string 1..50), driverName (string <= 80), isActive (bool), createdAt (string 10..40, immutable)
+// - Collection fuel_logs/{logId}: ownerId (string <= 128), stationId, stationName, vehicleId, plateDetected, driverName, fuelType, liters, unitPrice, totalAmount, pumpRawAmount, expectedAmount, status, validationNote, sourceMode, timemarkText, gpsLat, gpsLng, photoDocId, capturedAt, createdAt, updatedAt
+// - Collection fuel_photos/{photoId}: ownerId (string <= 128), fuelLogId, platePhotoDataUrl, pumpPhotoDataUrl, timemarkText, createdAt
+// - Collection station_ledger/{entryId}: ownerId (string <= 128), stationId, stationName, entryType, amount, balanceAfter, fuelLogId, note, createdAt
+//
+// Access Matrix:
+// - stations: get/list -> owner (resource.data.ownerId == request.auth.uid); create/update/delete -> server-only (Admin SDK transactions)
+// - vehicles: get/list -> owner; create -> owner (ownerId == request.auth.uid + isValidVehicle); update -> owner (immutable ownerId/createdAt + isValidVehicle); delete -> owner
+// - fuel_logs: get/list -> owner; create/update/delete -> server-only (Admin SDK transactions)
+// - fuel_photos: get/list -> owner; create/update/delete -> server-only (Admin SDK transactions)
+// - station_ledger: get/list -> owner; create/update/delete -> server-only (immutable financial audit ledger via Admin SDK)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidVehicle(data) {
+      return hasRequiredFields([
+          'ownerId',
+          'plateNumber',
+          'normalizedPlate',
+          'vehicleName',
+          'defaultFuelType',
+          'driverName',
+          'isActive',
+          'createdAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId',
+          'plateNumber',
+          'normalizedPlate',
+          'vehicleName',
+          'defaultFuelType',
+          'driverName',
+          'isActive',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && data.plateNumber is string
+        && data.plateNumber.size() >= 4
+        && data.plateNumber.size() <= 24
+        && data.plateNumber.matches("^[A-Za-z0-9 .-]{4,24}$")
+        && data.normalizedPlate is string
+        && data.normalizedPlate.size() >= 4
+        && data.normalizedPlate.size() <= 24
+        && data.normalizedPlate.matches("^[A-Z0-9]{4,24}$")
+        && data.vehicleName is string
+        && data.vehicleName.size() >= 1
+        && data.vehicleName.size() <= 100
+        && data.defaultFuelType is string
+        && data.defaultFuelType.size() >= 1
+        && data.defaultFuelType.size() <= 50
+        && data.driverName is string
+        && data.driverName.size() <= 80
+        && data.isActive is bool
+        && data.createdAt is string
+        && data.createdAt.size() >= 10
+        && data.createdAt.size() <= 40;
+    }
+
+    // Server-owned financial & station balance collection (written only by verified Admin SDK transactions)
+    match /stations/{stationId} {
+      allow get, list: if isDocOwner();
+      allow create, update, delete: if false;
+    }
+
+    // Fleet vehicles collection (owner-scoped client CRUD + server-side plate cross-check)
+    match /vehicles/{vehicleId} {
+      allow get, list: if isDocOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidVehicle(request.resource.data);
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidVehicle(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    // Server-owned AI-extracted & validated fuel transaction logs
+    match /fuel_logs/{logId} {
+      allow get, list: if isDocOwner();
+      allow create, update, delete: if false;
+    }
+
+    // Server-owned Timemark-stamped photo evidence linked to fuel logs
+    match /fuel_photos/{photoId} {
+      allow get, list: if isDocOwner();
+      allow create, update, delete: if false;
+    }
+
+    // Server-owned immutable financial ledger for station top-ups, fuel deductions, and adjustments
+    match /station_ledger/{entryId} {
+      allow get, list: if isDocOwner();
+      allow create, update, delete: if false;
+    }
+
+    // Explicit default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
